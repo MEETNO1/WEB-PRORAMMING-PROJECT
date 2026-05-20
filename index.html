@@ -1,0 +1,1350 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FirstCare+ Dashboard</title> <!-- NAYA: + sign -->
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Leaflet CSS (Maps) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <!-- Leaflet JS (Maps) -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <!-- Leaflet Routing Machine (Directions) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css" />
+    <script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js"></script>
+
+    <style>
+        /* NAYA: Health Green Theme */
+        :root {
+            --health-green-light: #6ee7b7; /* green-300 */
+            --health-green-mid: #10b981;  /* green-500 */
+            --health-green-dark: #047857; /* green-700 */
+        }
+
+        /* Custom scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #1f2937; }
+        ::-webkit-scrollbar-thumb { background: #4b5563; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #6b7280; }
+
+        .map-container { height: 500px; }
+        
+        @keyframes pulse-red {
+            0%, 100% {
+                transform: scale(1);
+                box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+            }
+            50% {
+                transform: scale(1.05);
+                box-shadow: 0 0 0 12px rgba(239, 68, 68, 0);
+            }
+        }
+        .animate-pulse-red { animation: pulse-red 2s infinite; }
+
+        /* NAYA: Green Active Tab */
+        .tab-active {
+            border-bottom-width: 2px;
+            border-color: var(--health-green-mid);
+            color: var(--health-green-light);
+        }
+
+        .header-select {
+            background-color: #374151; border: 1px solid #4b5563;
+            color: white; padding: 4px 8px; border-radius: 6px; font-size: 0.9rem;
+        }
+
+        /* NAYA: Review Star Rating */
+        .star-rating { color: #f59e0b; }
+        
+        /* NAYA: Placeholder style for Tata Group */
+        .tata-placeholder {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 150px;
+            height: 150px;
+            border-radius: 50%;
+            background-color: #374151;
+            border: 4px solid var(--health-green-mid);
+            color: #E5E7EB;
+            font-size: 1.25rem;
+            font-weight: bold;
+            text-align: center;
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-100 font-sans antialiased" style="font-family: 'Inter', sans-serif;">
+
+    <div class="min-h-screen">
+
+        <!-- Header -->
+        <header class="bg-gradient-to-r from-gray-800 to-gray-900 shadow-lg sticky top-0 z-50">
+            <div class="container mx-auto px-4 py-4 flex flex-wrap justify-between items-center gap-4">
+                <h1 class="text-2xl font-bold text-white">
+                    First<span class="text-green-400">Care+</span> <!-- NAYA: Green aur + -->
+                </h1>
+                <div class="flex items-center space-x-3">
+                    <span class="text-lg text-gray-300">Patient:</span>
+                    <select id="patient-select" class="header-select">
+                        <!-- Options will be added by JS -->
+                    </select>
+
+                    <button id="refresh-location-btn" title="Refresh Current Location" class="text-green-400 hover:text-green-300 transition-colors"> <!-- NAYA: Green -->
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.828 0l-4.243-4.243a8 8 0 1111.314 0z" />
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                        </svg>
+                    </button>
+                    <!-- Sleeping Toggle -->
+                    <div class="flex items-center space-x-2 text-gray-400">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                            <path d="M17.293 13.293A8 8 0 016.707 2.707a8.001 8.001 0 1010.586 10.586z" />
+                        </svg>
+                        <label for="sleep-toggle" class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" id="sleep-toggle" class="sr-only peer">
+                            <div class="w-11 h-6 bg-gray-700 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-green-600"></div> <!-- NAYA: Green -->
+                        </label>
+                        <span>Sleeping</span>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="container mx-auto p-4 md:p-6 lg:p-8">
+
+            <!-- SOS Button -->
+            <div class="mb-8 text-center">
+                <button id="sos-button" class="bg-red-600 hover:bg-red-700 text-white text-xl font-bold py-4 px-8 rounded-full shadow-lg animate-pulse-red transition-all duration-300 transform hover:scale-105">
+                    SEND SOS (AUTO-DISPATCH)
+                </button>
+                <p id="sos-status" class="text-red-400 mt-2 text-sm">&nbsp;</p>
+            </div>
+
+            <!-- Tab Navigation -->
+            <div class="mb-6">
+                <nav class="flex justify-center flex-wrap space-x-4 md:space-x-8 border-b border-gray-700">
+                    <button data-tab="home" class="tab-button py-4 px-2 tab-active">Home</button> <!-- NAYA: Home -->
+                    <button data-tab="hospitals" class="tab-button py-4 px-2 border-transparent text-gray-400 hover:text-gray-200">Hospitals</button>
+                    <button data-tab="ambulance" class="tab-button py-4 px-2 border-transparent text-gray-400 hover:text-gray-200">Ambulance</button>
+                    <button data-tab="alerts" class="tab-button py-4 px-2 border-transparent text-gray-400 hover:text-gray-200">
+                        Alerts <span id="alert-count-badge" class="hidden bg-red-600 text-white text-xs font-bold rounded-full px-2 py-0.5 ml-1">0</span>
+                    </button>
+                    <button data-tab="report" class="tab-button py-4 px-2 border-transparent text-gray-400 hover:text-gray-200">Report</button>
+                    <button data-tab="payment" class="tab-button py-4 px-2 border-transparent text-gray-400 hover:text-gray-200">Payment</button>
+                    <!-- NAYA: Professional Tabs -->
+                    <button data-tab="doctors" class="tab-button py-4 px-2 border-transparent text-gray-400 hover:text-gray-200">Our Doctors</button>
+                    <button data-tab="appointment" class="tab-button py-4 px-2 border-transparent text-gray-400 hover:text-gray-200">Book Appointment</button>
+                    <!-- NAYA: 2 New Tabs -->
+                    <button data-tab="services" class="tab-button py-4 px-2 border-transparent text-gray-400 hover:text-gray-200">Our Services</button>
+                    <button data-tab="blog" class="tab-button py-4 px-2 border-transparent text-gray-400 hover:text-gray-200">Health Blog</button>
+                    
+                    <button data-tab="reviews" class="tab-button py-4 px-2 border-transparent text-gray-400 hover:text-gray-200">Reviews</button>
+                    <button data-tab="tata" class="tab-button py-4 px-2 border-transparent text-gray-400 hover:text-gray-200">Our Vision</button>
+                    <!-- NAYA: Contact Tab -->
+                    <button data-tab="contact" class="tab-button py-4 px-2 border-transparent text-gray-400 hover:text-gray-200">Contact Us</button>
+                </nav>
+            </div>
+
+            <!-- Tab Content -->
+            <div id="tab-content">
+                <!-- Home Tab -->
+                <div id="home-tab" class="tab-pane"> <!-- NAYA: home-tab -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6"> <!-- NAYA: Removed lg:grid-cols-3 -->
+                        
+                        <!-- Heart Rate Card -->
+                        <div class="dashboard-card bg-gray-800/80 backdrop-blur-sm border border-gray-700 rounded-xl shadow-lg transition-all duration-300 hover:scale-[1.02] hover:shadow-2xl p-6 flex flex-col items-center justify-center text-center">
+                            <svg class="h-16 w-16 text-red-500 mb-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+                            </svg>
+                            <h3 class="text-xl font-semibold mb-2">Heart Rate</h3>
+                            <p id="heart-rate" class="text-4xl font-bold text-white">82 <span class="text-lg font-normal text-gray-400">BPM</span></p>
+                            <p id="heart-status" class="text-green-400 mt-2">Normal</p>
+                        </div>
+
+                        <!-- Vital Signs Card -->
+                        <div class="dashboard-card bg-gray-800/80 backdrop-blur-sm border border-gray-700 rounded-xl shadow-lg transition-all duration-300 hover:scale-[1.02] hover:shadow-2xl p-6 flex flex-col items-center justify-center text-center">
+                            <svg class="h-16 w-16 text-green-400 mb-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"> <!-- NAYA: Green -->
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                            </svg>
+                            <h3 class="text-xl font-semibold mb-2">Vital Signs</h3>
+                            <div class="text-left w-full space-y-2 mt-2">
+                                <p class="text-lg">Blood Pressure: <span id="bp" class="font-bold float-right">120/80</span></p>
+                                <p class="text-lg">Oxygen (SpO2): <span id="spo2" class="font-bold float-right">98%</span></p>
+                                <p class="text-lg">Blood Glucose: <span id="glucose" class="font-bold float-right">--</span></p>
+                                <p class="text-lg">Temperature: <span id="temp" class="font-bold float-right">98.6°F</span></p>
+                            </div>
+                        </div>
+
+                        <!-- NAYA: BLE Device Connection Card REMOVED -->
+
+                    </div>
+                </div>
+
+                <!-- Hospitals Tab -->
+                <div id="hospitals-tab" class="tab-pane hidden">
+                    <h2 class="text-2xl font-semibold mb-4 text-center">Nearby Hospitals</h2>
+                    <div id="hospital-map-container" class="map-container rounded-lg overflow-hidden border border-gray-700 shadow-lg"></div>
+                </div>
+
+                <!-- Ambulance Tab -->
+                <div id="ambulance-tab" class="tab-pane hidden">
+                    <h2 class="text-2xl font-semibold mb-4 text-center">Ambulance Tracker</h2>
+                    <div id="ambulance-status" class="text-center text-lg text-green-300 mb-4 p-4 bg-gray-800 rounded-lg"> <!-- NAYA: Green -->
+                        No ambulance called. Call one from the "Hospitals" tab or press SOS.
+                    </div>
+                    <div id="ambulance-map-container" class="map-container rounded-lg overflow-hidden border border-gray-700 shadow-lg"></div>
+                </div>
+
+                <!-- Alerts Tab -->
+                <div id="alerts-tab" class="tab-pane hidden">
+                    <h2 class="text-2xl font-semibold mb-6 text-center">Notifications</h2>
+                    <div class="max-w-2xl mx-auto">
+                        <div id="alert-list" class="space-y-4">
+                            <!-- Alert Item Design -->
+                            <div class="flex items-start space-x-4 p-4 bg-gray-800 rounded-xl shadow">
+                                <div class="flex-shrink-0">
+                                    <span class="flex h-12 w-12 items-center justify-center rounded-full bg-green-900/50"> <!-- NAYA: Green -->
+                                        <svg class="h-6 w-6 text-green-300" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"> <!-- NAYA: Green -->
+                                          <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                        </svg>
+                                    </span>
+                                </div>
+                                <div class="flex-1 min-w-0">
+                                    <p class="text-sm font-semibold text-white">Welcome to FirstCare+</p>
+                                    <p class="text-sm text-gray-300">All systems are online. Your dashboard is ready.</p>
+                                    <p class="text-xs text-gray-500 mt-1">Just now</p>
+                                </div>
+                                <div class="flex-shrink-0 self-center">
+                                    <span class="h-2.5 w-2.5 bg-green-500 rounded-full"></span> <!-- NAYA: Green -->
+                                </div>
+                            </div>
+                            <!-- More alerts will be dynamically added here -->
+                        </div>
+                        <button id="clear-alerts" class="mt-6 w-full bg-red-800/50 hover:bg-red-800/80 text-red-300 font-semibold py-2 px-4 rounded-lg transition-colors">Clear All Notifications</button>
+                    </div>
+                </div>
+
+                <!-- Report Tab Content -->
+                <div id="report-tab" class="tab-pane hidden">
+                    <h2 class="text-2xl font-semibold mb-6 text-center">Patient Medical Report</h2>
+                    <div id="report-content" class="max-w-4xl mx-auto bg-gray-800 rounded-xl shadow-lg p-6 md:p-8">
+                        <!-- Report content will be dynamically generated here -->
+                    </div>
+                </div>
+
+                <!-- Payment Tab Content -->
+                <div id="payment-tab" class="tab-pane hidden">
+                    <h2 class="text-2xl font-semibold mb-6 text-center">Make a Payment</h2>
+                    <div class="max-w-md mx-auto bg-gray-800 rounded-xl shadow-lg p-6 md:p-8 text-center">
+                        <h3 class="text-xl font-semibold text-green-300 mb-4">Scan to Pay</h3> <!-- NAYA: Green -->
+                        <p class="text-gray-300 mb-2">Pay using any UPI app</p>
+                        <img id="qr-code" src="https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=upi://pay?pa=meetgupt1818@okhdfcbank" alt="UPI QR Code" class="mx-auto rounded-lg border-4 border-white">
+                        <p class="text-lg font-semibold text-white mt-4">meetgupt1818@okhdfcbank</p>
+                    </div>
+                </div>
+
+                <!-- NAYA: Doctors Tab Content -->
+                <div id="doctors-tab" class="tab-pane hidden">
+                    <h2 class="text-2xl font-semibold mb-6 text-center">Our Specialists</h2>
+                    <div id="doctor-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 max-w-6xl mx-auto">
+                        <!-- Doctors added by JS -->
+                    </div>
+                </div>
+
+                <!-- NAYA: Appointment Tab Content -->
+                <div id="appointment-tab" class="tab-pane hidden">
+                    <h2 class="text-2xl font-semibold mb-6 text-center">Book an Appointment</h2>
+                    <div class="max-w-lg mx-auto bg-gray-800 rounded-xl shadow-lg p-6 md:p-8">
+                        <form id="appointment-form">
+                            <div class="mb-4">
+                                <label for="appt-patient" class="block text-sm font-medium text-gray-300 mb-2">Patient</label>
+                                <input type="text" id="appt-patient" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-gray-100 focus:outline-none focus:ring-2 focus:ring-green-500" disabled>
+                            </div>
+                            <div class="mb-4">
+                                <label for="appt-doctor" class="block text-sm font-medium text-gray-300 mb-2">Select Doctor</label>
+                                <select id="appt-doctor" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-gray-100 focus:outline-none focus:ring-2 focus:ring-green-500">
+                                    <!-- Options added by JS -->
+                                </select>
+                            </div>
+                            <div class="mb-6">
+                                <label for="appt-date" class="block text-sm font-medium text-gray-300 mb-2">Select Date & Time</label>
+                                <input type="datetime-local" id="appt-date" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-gray-100 focus:outline-none focus:ring-2 focus:ring-green-500" required>
+                            </div>
+                            <div class="text-center">
+                                <button type="submit" class="w-full bg-green-600 hover:bg-green-700 text-white text-lg font-bold py-3 px-8 rounded-lg transition-colors">Request Appointment</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- NAYA: Services Tab Content -->
+                <div id="services-tab" class="tab-pane hidden">
+                    <h2 class="text-2xl font-semibold mb-6 text-center">Our Services</h2>
+                    <div class="max-w-4xl mx-auto space-y-6">
+                        <div class="bg-gray-800 rounded-xl shadow-lg p-6">
+                            <h3 class="text-xl font-semibold text-green-300 mb-2">24/7 SOS Emergency Dispatch</h3>
+                            <p class="text-gray-300">Our primary service. Press the SOS button, and our system automatically finds the nearest partner hospital and dispatches an ambulance to your exact GPS location. Real-time tracking included.</p>
+                        </div>
+                        <div class="bg-gray-800 rounded-xl shadow-lg p-6">
+                            <h3 class="text-xl font-semibold text-green-300 mb-2">Specialist Consultations</h3>
+                            <p class="text-gray-300">Book appointments with top specialists from our network of 11+ doctors. Use the "Book Appointment" tab to find a slot that works for you.</p>
+                        </div>
+                        <div class="bg-gray-800 rounded-xl shadow-lg p-6">
+                            <h3 class="text-xl font-semibold text-green-300 mb-2">Patient Vitals Monitoring</h3>
+                            <p class="text-gray-300">Live monitoring of crucial vitals like heart rate, SpO2, and blood pressure (simulated). Our system analyzes this data to provide early warnings for conditions like Arrhythmia.</p>
+                        </div>
+                        <div class="bg-gray-800 rounded-xl shadow-lg p-6">
+                            <h3 class="text-xl font-semibold text-green-300 mb-2">Integrated Medical Records</h3>
+                            <p class="text-gray-300">Access your complete medical report, including diagnosis, medications, and allergies, all in one place. Easily shareable with doctors or family via WhatsApp.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- NAYA: Blog Tab Content -->
+                <div id="blog-tab" class="tab-pane hidden">
+                    <h2 class="text-2xl font-semibold mb-6 text-center">FirstCare+ Health Blog</h2>
+                    <div class="max-w-4xl mx-auto space-y-6">
+                        <div class="bg-gray-800 rounded-xl shadow-lg p-6">
+                            <p class="text-sm text-gray-500">November 8, 2025</p>
+                            <h3 class="text-xl font-semibold text-green-300 my-2">Managing Hypertension: A Guide for Patients</h3>
+                            <p class="text-gray-300">Hypertension, or high blood pressure, is a common condition that can lead to serious health problems if not managed. In this post, we discuss lifestyle changes, medication adherence (like Amlodipine), and how monitoring your vitals with FirstCare+ can help...</p>
+                            <a href="#" class="text-green-400 hover:text-green-300 font-semibold mt-2 inline-block">Read More &rarr;</a>
+                        </div>
+                        <div class="bg-gray-800 rounded-xl shadow-lg p-6">
+                            <p class="text-sm text-gray-500">November 2, 2025</p>
+                            <h3 class="text-xl font-semibold text-green-300 my-2">Understanding Arrhythmia: When Your Heart Skips a Beat</h3>
+                            <p class="text-gray-300">For patients like Vikram Singh, Arrhythmia can be a frightening diagnosis. It means your heart beats irregularly. Our specialist, Dr. A. Gupta, explains what causes it and how new technologies are making it easier to monitor...</p>
+                            <a href="#" class="text-green-400 hover:text-green-300 font-semibold mt-2 inline-block">Read More &rarr;</a>
+                        </div>
+                        <div class="bg-gray-800 rounded-xl shadow-lg p-6">
+                            <p class="text-sm text-gray-500">October 28, 2025</p>
+                            <h3 class="text-xl font-semibold text-green-300 my-2">The Golden Hour: Why SOS Auto-Dispatch Saves Lives</h3>
+                            <p class="text-gray-300">In a cardiac event, every second counts. This "golden hour" is critical. We designed the FirstCare+ SOS system to eliminate delays, automatically contacting the nearest hospital so care can begin the moment you press the button...</p>
+                            <a href="#" class="text-green-400 hover:text-green-300 font-semibold mt-2 inline-block">Read More &rarr;</a>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- NAYA: Reviews Tab Content -->
+                <div id="reviews-tab" class="tab-pane hidden">
+                    <h2 class="text-2xl font-semibold mb-6 text-center">Testimonials & Reviews</h2>
+                    <div class="max-w-4xl mx-auto space-y-8">
+                        
+                        <!-- User Testimonials -->
+                        <div>
+                            <h3 class="text-xl font-semibold text-green-300 mb-4 border-b border-gray-700 pb-2">What Our Users Say (FirstCare+ Reviews)</h3>
+                            <div class="space-y-4">
+                                <div class="bg-gray-800 p-4 rounded-lg shadow">
+                                    <div class="star-rating">★★★★★</div>
+                                    <p class="text-gray-300 my-2">"FirstCare+ is a lifesaver! My father has a heart condition, and the SOS auto-dispatch feature is a blessing. It's truly better than 1mg or any other app for actual emergencies."</p>
+                                    <p class="text-sm text-gray-500">- Anjali R., Jaipur</p>
+                                </div>
+                                <div class="bg-gray-800 p-4 rounded-lg shadow">
+                                    <div class="star-rating">★★★★★</div>
+                                    <p class="text-gray-300 my-2">"The integration with Tata Group is visible in the quality. Booking appointments is seamless, and the medical reports are so professional. Highly recommended."</p>
+                                    <p class="text-sm text-gray-500">- Rohan Mehra</p>
+                                </div>
+                                <div class="bg-gray-800 p-4 rounded-lg shadow">
+                                    <div class="star-rating">★★★★☆</div>
+                                    <p class="text-gray-300 my-2">"A fantastic app. The real-time ETA for ambulances is incredibly accurate. The core features are 10/10."</p>
+                                    <p class="text-sm text-gray-500">- S. Verma</p>
+                                </div>
+                                 <div class="bg-gray-800 p-4 rounded-lg shadow">
+                                    <div class="star-rating">★★★★★</div>
+                                    <p class="text-gray-300 my-2">"I was able to book an appointment with Dr. Sharma in seconds. The conflict-checking feature is very smart, it saved me a phone call."</p>
+                                    <p class="text-sm text-gray-500">- Priya G.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Hospital Reviews -->
+                        <div>
+                            <h3 class="text-xl font-semibold text-green-300 mb-4 border-b border-gray-700 pb-2">Our Partner Hospital Reviews</h3>
+                            <div class="space-y-4">
+                                <div class="bg-gray-800 p-4 rounded-lg shadow">
+                                    <p class="text-lg font-semibold text-white">Manipal Hospital <span class="star-rating text-sm">★★★★☆</span></p>
+                                    <p class="text-gray-300 my-2">"Great facilities and expert doctors, but the billing process can be slow. Their emergency response, however, is top-notch."</p>
+                                    <p class="text-sm text-gray-500">- FirstCare+ Network Review</p>
+                                </div>
+                                <div class="bg-gray-800 p-4 rounded-lg shadow">
+                                    <p class="text-lg font-semibold text-white">Fortis Escorts Hospital <span class="star-rating text-sm">★★★★★</span></p>
+                                    <p class="text-gray-300 my-2">"Consistently one of the best for cardiac care. Our patients report excellent outcomes. Their team is highly responsive to our SOS alerts."</p>
+                                    <p class="text-sm text-gray-500">- FirstCare+ Network Review</p>
+                                </div>
+                                <div class="bg-gray-800 p-4 rounded-lg shadow">
+                                    <p class="text-lg font-semibold text-white">Narayana Hospital <span class="star-rating text-sm">★★★★☆</span></p>
+                                    <p class="text-gray-300 my-2">"State-of-the-art technology and a very clean environment. A bit far for some locations but their service quality is excellent."</p>
+                                    <p class="text-sm text-gray-500">- FirstCare+ Network Review</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- NAYA: Tata Partnership Tab Content -->
+                <div id="tata-tab" class="tab-pane hidden">
+                    <h2 class="text-2xl font-semibold mb-6 text-center">Our Vision & Partnership</h2>
+                    <div class="max-w-4xl mx-auto bg-gray-800 rounded-xl shadow-lg p-6 md:p-8 flex flex-col md:flex-row items-center gap-8">
+                        <div class="flex-shrink-0 text-center">
+                            <!-- NAYA: Tata Group Logo Placeholder -->
+                            <div class="tata-placeholder mx-auto" style="font-size: 2.5rem; padding: 10px;">TATA</div>
+                            <h3 class="text-xl font-bold text-white mt-4">The Tata Group</h3>
+                            <p class="text-green-300">Our Guiding Vision</p>
+                        </div>
+                        <div class="flex-1">
+                            <p class="text-lg text-gray-300 mb-4">"FirstCare+ is built on a vision of trust, compassion, and accessible healthcare for all, principles championed by <strong class="text-white">The Tata Group</strong>."</p>
+                            <p class="text-gray-400 mb-4">Our strategic partnership with the Tata ecosystem allows us to provide an unparalleled, integrated health service. While platforms like Tata 1mg deliver medicines, FirstCare+ delivers peace of mind.</p>
+                            <p class="text-gray-400">We are the critical link that connects your health data, real-time vital monitoring, and immediate emergency dispatch into one seamless, life-saving platform. We are proud to build on the Tata legacy of putting India's health first.</p>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- NAYA: Contact Us Tab Content -->
+                <div id="contact-tab" class="tab-pane hidden">
+                    <h2 class="text-2xl font-semibold mb-6 text-center">Contact Us</h2>
+                    <div class="max-w-lg mx-auto bg-gray-800 rounded-xl shadow-lg p-6 md:p-8">
+                        <h3 class="text-xl font-semibold text-green-300 mb-4">Development Team</h3>
+                        <p class="text-gray-400 mb-6">FirstCare+ was developed by a dedicated team. For any technical queries or support, please reach out to us.</p>
+                        
+                        <div class="space-y-4">
+                            <div class="bg-gray-700 p-4 rounded-lg">
+                                <p class="text-lg font-semibold text-white">Manya Harbola</p>
+                                <p class="text-gray-300">Email: <a href="mailto:manya.harbola@firstcare.in" class="text-green-400 hover:underline">manya.harbola@firstcare.in</a></p>
+                                <p class="text-gray-300">Phone: <a href="tel:+919800100201" class="text-green-400">+91 98001 00201</a></p>
+                            </div>
+                            <div class="bg-gray-700 p-4 rounded-lg">
+                                <p class="text-lg font-semibold text-white">Shaviya Vats</p>
+                                <p class="text-gray-300">Email: <a href="mailto:shaviya.vats@firstcare.in" class="text-green-400 hover:underline">shaviya.vats@firstcare.in</a></p>
+                                <p class="text-gray-300">Phone: <a href="tel:+919800100202" class="text-green-400">+91 98001 00202</a></p>
+                            </div>
+                            <div class="bg-gray-700 p-4 rounded-lg">
+                                <p class="text-lg font-semibold text-white">Meet Gupta</p>
+                                <p class="text-gray-300">Email: <a href="mailto:meet.gupta@firstcare.in" class="text-green-400 hover:underline">meet.gupta@firstcare.in</a></p>
+
+                                <p class="text-gray-300">Phone: <a href="tel:+919800100203" class="text-green-400">+91 98001 00203</a></p>
+                            </div>
+                        </div>
+                        
+                        <div class="mt-6 border-t border-gray-700 pt-6">
+                            <h4 class="text-lg font-semibold text-green-300 mb-2">General Inquiries</h4>
+                            <p class="text-gray-300">Email: <a href="mailto:support@firstcare.in" class="text-green-400 hover:underline">support@firstcare.in</a></p>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // === STATE & CONFIG ===
+        let currentView = 'home'; // NAYA: Start on home
+        let hospitalMap, ambulanceMap;
+        let patientHomeMarkerHospital, patientHomeMarkerAmbulance;
+        let ambulanceMarker, hospitalMarker;
+        let ambulanceRouteControl, hospitalRouteControl; // GUPTA: Add hospitalRouteControl
+        let ambulanceInterval;
+        
+        // NAYA: Simplified SOS
+        let sosInProgress = false;
+        
+        // NAYA: Appointment conflict tracker
+        let bookedAppointments = [];
+
+        let arrhythmiaCycle = [75, 115, 80, 110];
+        let simulationCounter = 0;
+
+        let bleDeviceStates = {
+            hr: { connected: false, name: '' },
+            glucose: { connected: false, name: '' },
+            fall: { connected: false, name: '' }
+        };
+
+        const hospitals = [
+            { id: 'h1', name: 'Somani Hospital', lat: 26.8757, lng: 75.7695, phone: 'Not Listed', email: 'somanihealthcare@gmail.com', address: '277-278, Shri Gopal Nagar, 80 ft. Road, Gopalpura Bypass, Jaipur' },
+            { id: 'h2', name: 'Apex Hospitals', lat: 26.8530, lng: 75.8040, phone: '+91 9351310254', email: 'enquiry@apexhospitals.com', address: 'SP-4 & 6, Central Road, Malviya Nagar Industrial Area, Malviya Nagar, Jaipur' },
+            { id: 'h3', name: 'Fortis Escorts Hospital', lat: 26.8770, lng: 75.8052, phone: '085888 30402', email: 'secretarial@fortishealthcare.com', address: 'Jawaharlal Nehru Marg, Mata Colony, Jaipur' },
+            { id: 'h4', name: 'Manipal Hospital (Jaipur)', lat: 26.9084, lng: 75.7925, phone: '+91 90013 33444', email: 'info@manipalhospitals.com', address: 'Sikar Road, Sector 5, Vidyadhar Nagar, Jaipur' },
+            { id: 'h5', name: 'Rukmani Birla Hospital (RBH)', lat: 26.8837, lng: 75.7872, phone: '0141 7177717', email: 'first.response@ckbirlahospitals.com', address: 'Gopalpura Bypass Road, near Triveni Bridge, Gopal Pura Mode, Jaipur' },
+            { id: 'h6', name: 'Narayana Multispeciality Hospital', lat: 26.8160, lng: 75.8610, phone: '+91 998373 2222', email: 'info.jpr@narayanahealth.org', address: 'Sector-28, Kumbha Marg, Pratap Nagar, Jaipur' },
+            { id: 'h7', name: 'Mahatma Gandhi Hospital', lat: 26.7510, lng: 75.8050, phone: '1800-180-6002', email: 'guestrelations@mgumst.org', address: 'S-5, RIICO Institutional Area, Sitapura, Tonk Road, Jaipur' },
+            { id: 'h8', name: 'Santokba Durlabhji (SDMH)', lat: 26.8967, lng: 75.8060, phone: '0141-352 4444', email: 'info@sdmh.in', address: 'Bhawani Singh Road, Near Rambagh Circle, Jaipur' }
+        ];
+
+        // NAYA: Doctors List
+        const doctors = [
+            { name: 'Dr. A. Gupta', specialty: 'Cardiologist', qualifications: 'MD (Cardiology). 15+ years of experience in complex heart conditions.', img: 'Dr. A.' },
+            { name: 'Dr. S. Verma', specialty: 'Endocrinologist', qualifications: 'MBBS, MD (General Medicine), DM (Endocrinology). Specialist in diabetes and thyroid disorders.', img: 'Dr. S.' },
+            { name: 'Dr. Priya Sharma', specialty: 'Neurologist', qualifications: 'DM (Neurology). Expert in migraine, stroke, and epilepsy management.', img: 'Dr. P.' },
+            { name: 'Dr. Rohan Mehra', specialty: 'Orthopedic Surgeon', qualifications: 'MS (Orthopedics). Specializes in joint replacement and sports injuries.', img: 'Dr. R.' },
+            { name: 'Dr. Anjali Bose', specialty: 'Pediatrician', qualifications: 'MD (Pediatrics). 10+ years of experience in child wellness and vaccination.', img: 'Dr. A.' },
+            { name: 'Dr. Vikram Singh', specialty: 'Pulmonologist', qualifications: 'MD (Pulmonology). Manages complex respiratory cases like Asthma and COPD.', img: 'Dr. V.' },
+            { name: 'Dr. Meena Iyer', specialty: 'Gynecologist', qualifications: 'MS (Obs & Gyn). Expert in high-risk pregnancies and maternal care.', img: 'Dr. M.' },
+            { name: 'Dr. Sameer Khan', specialty: 'General Physician', qualifications: 'MBBS, MD. First point of contact for all general health issues.', img: 'Dr. S.' },
+            { name: 'Dr. Ritu Jain', specialty: 'Dermatologist', qualifications: 'MD (Dermatology). Specialist in skin and cosmetic procedures.', img: 'Dr. R.' },
+            { name: 'Dr. Karan Malhotra', specialty: 'ENT Specialist', qualifications: 'MS (ENT). Expert in ear, nose, and throat surgeries.', img: 'Dr. K.' },
+            { name: 'Dr. N. Reddy', specialty: 'Oncologist', qualifications: 'DM (Medical Oncology). 20+ years in cancer treatment and care.', img: 'Dr. N.' }
+        ];
+
+        const allPatients = [
+            { name: 'Rajesh K.', address: 'Shree Gopal Nagar, near Somani Hospital', lat: 26.8760, lng: 75.7691, active: true, age: 45, bloodType: 'O+', diagnosis: 'Hypertension', medications: ['Amlodipine', 'Lisinopril'], allergies: ['None'], attendingDr: 'Dr. A. Gupta' },
+            { name: 'Asha Sharma', address: '102, Pratap Nagar', lat: 26.8165, lng: 75.8615, active: false, age: 68, bloodType: 'A+', diagnosis: 'Type 2 Diabetes', medications: ['Metformin', 'Glipizide'], allergies: ['Penicillin'], attendingDr: 'Dr. S. Verma' },
+            { name: 'Vikram Singh', address: '314, Malviya Nagar', lat: 26.8535, lng: 75.8050, active: false, age: 32, bloodType: 'B-', diagnosis: 'Arrhythmia', medications: ['Metoprolol', 'Flecainide'], allergies: ['Pollen', 'Dust Mites'], attendingDr: 'Dr. A. Gupta' },
+            { name: 'Priya Gupta', address: '55, Janta Colony', lat: 26.8775, lng: 75.8060, active: false, age: 29, bloodType: 'AB+', diagnosis: 'Migraine', medications: ['Sumatriptan', 'Propranolol'], allergies: ['Sulfa Drugs'], attendingDr: 'Dr. Priya Sharma' },
+            { name: 'Rohan Mehra', address: 'B-2, Vidyadhar Nagar', lat: 26.9090, lng: 75.7930, active: false, age: 55, bloodType: 'O-', diagnosis: 'Coronary Artery Disease', medications: ['Atorvastatin', 'Aspirin'], allergies: ['None'], attendingDr: 'Dr. A. Gupta' },
+            { name: 'Sunita Jain', address: '45, Triveni Nagar', lat: 26.8840, lng: 75.7880, active: false, age: 72, bloodType: 'A-', diagnosis: 'Osteoarthritis', medications: ['Acetaminophen', 'Ibuprofen'], allergies: ['Codeine'], attendingDr: 'Dr. Rohan Mehra' }
+        ];
+
+        let activePatient = allPatients.find(p => p.active);
+        let patientHomeCoords = [activePatient.lat, activePatient.lng];
+        let isLocationReady = false; // NAYA: GPS Guard
+
+        let ambulanceState = {
+            called: false,
+            fromHospital: null,
+            etaMinutes: 0,
+            startTime: null
+        };
+        
+        let notifications = [
+            { id: Date.now(), type: 'info', title: 'Welcome to FirstCare+', message: 'All systems are online. Your dashboard is ready.', time: new Date(), read: false }
+        ];
+        let unreadAlertCount = 1;
+
+        // === DOM SELECTORS ===
+        let tabButtons, tabPanes, sosButton, sosStatus, hospitalMapContainer,
+            ambulanceMapContainer, ambulanceStatusDiv, alertList, alertCountBadge,
+            clearAlertsBtn, refreshLocationBtn, bleConnectBtns, bleStatusHR,
+            bleStatusGlucose, bleStatusFall, sleepToggle, patientSelect,
+            reportContent, heartRateEl, heartStatusEl, bpEl, spo2El,
+            glucoseEl, tempEl, doctorApptBtns, doctorList, apptDoctorSelect;
+
+
+        // === MAPS & GEOLOCATION ===
+
+        const initHospitalMap = () => {
+            if (hospitalMap) hospitalMap.remove();
+            if (!isLocationReady || !hospitalMapContainer) return; // NAYA: Guard
+            
+            hospitalMap = L.map(hospitalMapContainer).setView(patientHomeCoords, 13);
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+            }).addTo(hospitalMap);
+
+            hospitals.forEach(h => {
+                const distance = getDistance(patientHomeCoords, [h.lat, h.lng]);
+                const eta = calculateRealETA(distance);
+
+                L.marker([h.lat, h.lng], {
+                    icon: L.divIcon({ className: 'text-4xl', html: '🏥' })
+                }).addTo(hospitalMap).bindPopup(`
+                    <div class="text-gray-800 p-1"> <!-- GUPTA: Change to gray-800 and add padding -->
+                        <strong class="text-lg text-black">${h.name}</strong><br> <!-- GUPTA: Make title black -->
+                        <span class="text-sm">${h.address}</span><br> <!-- GUPTA: Use span for address -->
+                        <strong class="text-sm">Phone:</strong> ${h.phone}<br>
+                        <strong class="text-sm">Email:</strong> ${h.email}<br><br>
+                        <p class="text-base font-bold text-green-700 text-center my-2">Estimated ETA: ${eta} min</p>
+                        <!-- GUPTA: Add Get Directions Button and close popup onclick -->
+                        <button class="bg-blue-600 hover:bg-blue-700 text-white w-full py-2 px-4 rounded-lg text-sm mt-1" onclick="getDirections(${h.lat}, ${h.lng}, '${h.name}'); hospitalMap.closePopup();">Get Directions</button>
+                        <button class="bg-red-600 hover:bg-red-700 text-white w-full py-2 px-4 rounded-lg text-sm mt-2" onclick="callAmbulance('${h.id}'); hospitalMap.closePopup();">Call Ambulance</button>
+                    </div>
+                `);
+            });
+
+            allPatients.forEach(patient => {
+                const iconHtml = patient.active ? '🏠' : '<span style="opacity: 0.7;">🏠</span>';
+                const popupTitle = patient.active ? `Your Home (${patient.name})` : patient.name;
+                const marker = L.marker([patient.lat, patient.lng], {
+                    icon: L.divIcon({ className: 'text-4xl', html: iconHtml })
+                }).addTo(hospitalMap).bindPopup(`
+                    <div class="text-gray-800 p-1"> <!-- GUPTA: Change to gray-800 and add padding -->
+                        <strong class="text-lg text-black">${popupTitle}</strong> <!-- GUPTA: Make title black, address/coords removed -->
+                    </div>
+                `);
+
+                if (patient.active) {
+                    patientHomeMarkerHospital = marker;
+                    marker.openPopup(); // GUPTA: Automatically open the active patient's popup
+                }
+            });
+            
+            hospitalMap.panTo(patientHomeCoords);
+        };
+
+        const initAmbulanceMap = () => {
+            if (ambulanceMap) ambulanceMap.remove();
+            if (!isLocationReady || !ambulanceMapContainer) return; // NAYA: Guard
+            
+            ambulanceMap = L.map(ambulanceMapContainer).setView(patientHomeCoords, 13);
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                attribution: '...'
+            }).addTo(ambulanceMap);
+
+            patientHomeMarkerAmbulance = L.marker(patientHomeCoords, {
+                icon: L.divIcon({ className: 'text-4xl', html: '🏠' }) // GUPTA: Added home icon
+            }).addTo(ambulanceMap).bindPopup(`<b>Patient's Home (${activePatient.name})</b>`) // GUPTA: Removed coords
+            .openPopup(); // GUPTA: Automatically open popup here too
+        };
+
+        const calculateRealETA = (distanceKm) => {
+            const AVG_SPEED_KMPH = 30;
+            const timeHours = distanceKm / AVG_SPEED_KMPH;
+            const timeMinutes = Math.round(timeHours * 60);
+            return Math.max(1, timeMinutes);
+        };
+
+        // GUPTA: Add getDirections function
+        window.getDirections = (lat, lng, name) => {
+            if (!isLocationReady) {
+                addNotification('error', 'Location Not Ready', 'Please wait for your location to load.');
+                return;
+            }
+
+            const startPoint = patientHomeCoords;
+            
+            // Format: https://www.google.com/maps/dir/?api=1&origin=LAT,LNG&destination=LAT,LNG
+            const googleMapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${startPoint[0]},${startPoint[1]}&destination=${lat},${lng}`;
+
+            // Google Maps ko naye tab mein kholein
+            window.open(googleMapsUrl, '_blank');
+
+            // Agar map par koi purana route (jo pehle banta tha) hai, toh use hata dein
+            if (hospitalRouteControl) {
+                if (hospitalMap) {
+                    hospitalMap.removeControl(hospitalRouteControl);
+                }
+                hospitalRouteControl = null; // Reference clear kar dein
+            }
+
+            addNotification('info', 'Directions', `Opening Google Maps for route to ${name}.`);
+        };
+
+        window.callAmbulance = (hospitalId) => {
+            if (ambulanceState.called) {
+                addNotification('info', 'Ambulance Already Called', `An ambulance is already on its way from ${ambulanceState.fromHospital.name}.`);
+                return;
+            }
+
+            const hospital = hospitals.find(h => h.id === hospitalId);
+            if (!hospital) return;
+
+            const distance = getDistance(patientHomeCoords, [hospital.lat, hospital.lng]);
+            const eta = calculateRealETA(distance);
+
+            ambulanceState = {
+                called: true,
+                fromHospital: hospital,
+                etaMinutes: eta,
+                startTime: Date.now()
+            };
+
+            addNotification('ambulance', 'Ambulance Dispatched', `Ambulance from ${hospital.name} is en route. ETA: ${eta} minutes.`);
+            showTab('ambulance');
+            startAmbulanceSimulation();
+            
+            // NAYA: Reset SOS button if it was in progress
+            if (sosInProgress) {
+                sosInProgress = false;
+                sosButton.disabled = false;
+                sosButton.textContent = 'SEND SOS (AUTO-DISPATCH)';
+                sosStatus.textContent = `Ambulance dispatched from ${hospital.name}.`;
+                sosStatus.className = 'text-green-400 mt-2 text-sm';
+            }
+        };
+
+        const startAmbulanceSimulation = () => {
+            if (!ambulanceState.called || !ambulanceState.fromHospital) {
+                ambulanceStatusDiv.textContent = 'No ambulance called. Call one from the "Hospitals" tab or press SOS.';
+                if (ambulanceMarker) ambulanceMarker.remove();
+                if (hospitalMarker) hospitalMarker.remove();
+                if (ambulanceRouteControl) ambulanceMap.removeControl(ambulanceRouteControl);
+                return;
+            }
+
+            const { fromHospital, etaMinutes, startTime } = ambulanceState;
+            const startPoint = [fromHospital.lat, fromHospital.lng];
+            const endPoint = patientHomeCoords;
+
+            if (ambulanceMarker) ambulanceMarker.remove();
+            if (hospitalMarker) hospitalMarker.remove();
+            if (ambulanceRouteControl) ambulanceMap.removeControl(ambulanceRouteControl);
+
+            hospitalMarker = L.marker(startPoint, {
+                icon: L.divIcon({ className: 'text-4xl', html: '🏥' })
+            }).addTo(ambulanceMap).bindPopup(`<b>${fromHospital.name}</b>`);
+            
+            ambulanceMarker = L.marker(startPoint, {
+                icon: L.divIcon({ className: 'text-4xl', html: '🚑' })
+            }).addTo(ambulanceMap);
+
+            ambulanceRouteControl = L.Routing.control({
+                waypoints: [ L.latLng(startPoint[0], startPoint[1]), L.latLng(endPoint[0], endPoint[1]) ],
+                routeWhileDragging: false,
+                createMarker: () => null,
+                lineOptions: { styles: [{ color: '#6ee7b7', opacity: 0.6, weight: 5 }] } // NAYA: Green
+            }).addTo(ambulanceMap);
+
+            ambulanceMap.fitBounds([startPoint, endPoint]);
+            const totalDurationMs = etaMinutes * 60 * 1000;
+            if (ambulanceInterval) clearInterval(ambulanceInterval);
+
+            ambulanceInterval = setInterval(() => {
+                const elapsedTime = Date.now() - startTime;
+                let progress = elapsedTime / totalDurationMs;
+
+                if (progress >= 1) {
+                    progress = 1;
+                    clearInterval(ambulanceInterval);
+                    ambulanceStatusDiv.textContent = `Ambulance from ${fromHospital.name} has arrived!`;
+                    ambulanceState.called = false;
+                    addNotification('ambulance', 'Ambulance Arrived', `The ambulance from ${fromHospital.name} has arrived at your location.`);
+                    
+                    // Reset SOS button
+                    sosInProgress = false;
+                    sosButton.disabled = false;
+                    sosButton.textContent = 'SEND SOS (AUTO-DISPATCH)';
+                    sosStatus.textContent = `Ambulance has arrived.`;
+                    sosStatus.className = 'text-green-400 mt-2 text-sm';
+
+                } else {
+                    const remainingMs = totalDurationMs - elapsedTime;
+                    const remainingMins = Math.ceil(remainingMs / 60000);
+                    ambulanceStatusDiv.textContent = `Ambulance from ${fromHospital.name} is en route. ETA: ${remainingMins} min...`;
+                }
+
+                const lat = startPoint[0] + (endPoint[0] - startPoint[0]) * progress;
+                const lng = startPoint[1] + (endPoint[1] - startPoint[1]) * progress;
+                ambulanceMarker.setLatLng([lat, lng]);
+
+            }, 1000);
+        };
+
+        const getPatientLocation = (isManualRefresh = false) => {
+            if (!navigator.geolocation) {
+                if (isManualRefresh) {
+                    addNotification('info', 'GPS Not Supported', 'Your browser does not support geolocation.');
+                }
+                isLocationReady = true; // NAYA: Use default coords
+                initializeMaps();
+                updateMapsAndReport();
+                return;
+            }
+
+            navigator.geolocation.getCurrentPosition(
+                (position) => {
+                    activePatient.lat = position.coords.latitude;
+                    activePatient.lng = position.coords.longitude;
+                    patientHomeCoords = [activePatient.lat, activePatient.lng];
+                    
+                    if (isManualRefresh) {
+                         addNotification('info', 'Location Updated', 'Your location has been refreshed.');
+                    }
+                    
+                    if (!isLocationReady) { // NAYA: First time load
+                        isLocationReady = true;
+                        initializeMaps();
+                    }
+                    updateMapsAndReport();
+                },
+                () => {
+                    if (isManualRefresh) {
+                        addNotification('error', 'Location Access Denied', 'Using default location. Please enable permissions.');
+                    }
+                    if (!isLocationReady) { // NAYA: First time fail
+                        isLocationReady = true;
+                        initializeMaps();
+                    }
+                    updateMapsAndReport();
+                }
+            );
+        };
+
+        // NAYA: Separate map init
+        const initializeMaps = () => {
+            if (isLocationReady) {
+                initHospitalMap();
+                initAmbulanceMap();
+            }
+        };
+        
+        const updateHomeMarkers = () => {
+            if (!isLocationReady) return; // NAYA: Guard
+            
+            const popupContent = `<b>Your Home (${activePatient.name})</b><br>${activePatient.address}<br>Lat: ${patientHomeCoords[0].toFixed(4)}, Lng: ${patientHomeCoords[1].toFixed(4)}`;
+
+            if (patientHomeMarkerHospital) {
+                patientHomeMarkerHospital.setLatLng(patientHomeCoords).setPopupContent(popupContent);
+                if (hospitalMap) hospitalMap.panTo(patientHomeCoords);
+            }
+
+            if (patientHomeMarkerAmbulance) {
+                patientHomeMarkerAmbulance.setLatLng(patientHomeCoords).setPopupContent(popupContent);
+                if (ambulanceMap) ambulanceMap.panTo(patientHomeCoords);
+            }
+        };
+
+        // === Patient Change Logic ===
+
+        const populatePatientDropdown = () => {
+            if (!patientSelect) return;
+            patientSelect.innerHTML = '';
+            allPatients.forEach(p => {
+                const option = document.createElement('option');
+                option.value = p.name;
+                option.textContent = p.name;
+                if (p.active) option.selected = true;
+                patientSelect.appendChild(option);
+            });
+        };
+
+        const changePatient = (patientName) => {
+            allPatients.find(p => p.active).active = false;
+            const newPatient = allPatients.find(p => p.name === patientName);
+            newPatient.active = true;
+            activePatient = newPatient;
+            patientHomeCoords = [activePatient.lat, activePatient.lng];
+            
+            simulateVitals();
+            updateMapsAndReport();
+        };
+
+        const updateMapsAndReport = () => {
+            if (!isLocationReady) return; // NAYA: Guard
+            
+            if (hospitalMap) initHospitalMap();
+            if (ambulanceMap) initAmbulanceMap(); // Re-init home marker
+            
+            if (currentView === 'report') renderReport();
+            if (currentView === 'appointment') renderAppointmentForm();
+        };
+
+        // === Report Tab Logic ===
+
+        const renderReport = () => {
+            if (!reportContent) return;
+            const p = activePatient;
+            const formatList = (items) => {
+                if (!items || items.length === 0 || items.includes('None')) return '<li class="text-gray-400">None</li>';
+                return items.map(item => `<li class="text-gray-200">${item}</li>`).join('');
+            };
+
+            reportContent.innerHTML = `
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="bg-gray-700 p-4 rounded-lg">
+                        <h3 class="text-xl font-semibold text-green-300 mb-3 border-b border-gray-600 pb-2">Patient Details</h3> <!-- NAYA: Green -->
+                        <p class="text-lg"><strong class="text-gray-400">Name:</strong> ${p.name}</p>
+                        <p class="text-lg"><strong class="text-gray-400">Age:</strong> ${p.age}</p>
+                        <p class="text-lg"><strong class="text-gray-400">Blood Type:</strong> ${p.bloodType}</p>
+                        <p class="text-lg"><strong class="text-gray-400">Address:</strong> ${p.address}</p>
+                    </div>
+                    <div class="bg-gray-700 p-4 rounded-lg">
+                        <h3 class="text-xl font-semibold text-green-300 mb-3 border-b border-gray-600 pb-2">Medical Information</h3> <!-- NAYA: Green -->
+                        <p class="text-lg"><strong class="text-gray-400">Primary Diagnosis:</strong> ${p.diagnosis}</p>
+                        <p class="text-lg"><strong class="text-gray-400">Attending Physician:</strong> ${p.attendingDr}</p>
+                    </div>
+                    <div class="bg-gray-700 p-4 rounded-lg">
+                        <h3 class="text-xl font-semibold text-red-400 mb-3 border-b border-gray-600 pb-2">Allergies</h3>
+                        <ul class="list-disc list-inside space-y-1">${formatList(p.allergies)}</ul>
+                    </div>
+                    <div class="bg-gray-700 p-4 rounded-lg">
+                        <h3 class="text-xl font-semibold text-green-400 mb-3 border-b border-gray-600 pb-2">Current Medications</h3>
+                        <ul class="list-disc list-inside space-y-1">${formatList(p.medications)}</ul>
+                    </div>
+                </div>
+                <div class="text-center mt-8 grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <a href="https://www.1mg.com/" target="_blank" rel="noopener noreferrer" class="block w-full bg-blue-600 hover:bg-blue-700 text-white text-lg font-bold py-3 px-8 rounded-lg transition-colors">
+                        Order Medicines (1mg)
+                    </a>
+                    <button onclick="shareReportViaWhatsApp()" class="w-full bg-green-500 hover:bg-green-600 text-white text-lg font-bold py-3 px-8 rounded-lg transition-colors">
+                        Share Report on WhatsApp
+                    </button>
+                </div>
+            `;
+        };
+
+        window.shareReportViaWhatsApp = () => {
+            const p = activePatient;
+            let reportText = `*PATIENT MEDICAL REPORT*\n\n*Name:* ${p.name}\n*Age:* ${p.age}\n*Diagnosis:* ${p.diagnosis}\n\n*Allergies:* ${p.allergies.join(', ') || 'None'}\n*Medications:* ${p.medications.join(', ') || 'None'}\n\n-- Generated by FirstCare+ --`;
+            const encodedText = encodeURIComponent(reportText);
+            window.open(`https://wa.me/?text=${encodedText}`, '_blank');
+            addNotification('info', 'Report Shared', 'Report prepared for sharing via WhatsApp.');
+        };
+
+        // === NAYA: Doctors & Appointment Logic ===
+
+        const renderDoctorList = () => {
+            if (!doctorList) return;
+            doctorList.innerHTML = '';
+            doctors.forEach(doc => {
+                doctorList.innerHTML += `
+                    <div class="bg-gray-800 rounded-xl shadow-lg p-6 text-center transition-all duration-300 hover:scale-[1.02] hover:shadow-2xl">
+                        <div class="tata-placeholder mx-auto text-3xl" style="width: 100px; height: 100px;">${doc.img}</div>
+                        <h3 class="text-xl font-bold text-white mt-4">${doc.name}</h3>
+                        <p class="text-green-300 mb-2">${doc.specialty}</p>
+                        <p class="text-sm text-gray-400 mb-4">${doc.qualifications}</p>
+                        <button class="doctor-appt-btn bg-green-600 hover:bg-green-700 text-white font-semibold py-2 px-4 rounded-lg transition-colors" data-doctor="${doc.name}">
+                            Book Appointment
+                        </button>
+                    </div>
+                `;
+            });
+            // Re-bind listeners for new buttons
+            bindDoctorApptButtons();
+        };
+
+        const renderAppointmentForm = (doctorName = null) => {
+            const patientInput = document.getElementById('appt-patient');
+            if (!apptDoctorSelect || !patientInput) return;
+            
+            patientInput.value = activePatient.name;
+            
+            apptDoctorSelect.innerHTML = '<option value="">-- Select a Doctor --</option>';
+            doctors.forEach(doc => {
+                const selected = (doc.name === doctorName) ? 'selected' : '';
+                apptDoctorSelect.innerHTML += `<option value="${doc.name}" ${selected}>${doc.name} (${doc.specialty})</option>`;
+            });
+        };
+
+
+        // === SOS & ESCALATION LOGIC ===
+
+        const getDistance = (coords1, coords2) => {
+            const [lat1, lon1] = coords1;
+            const [lat2, lon2] = coords2;
+            const R = 6371;
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = 0.5 - Math.cos(dLat) / 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * (1 - Math.cos(dLon)) / 2;
+            return R * 2 * Math.asin(Math.sqrt(a));
+        };
+
+        const getNearbyHospitals = () => {
+            return hospitals
+                .map(h => ({ ...h, distance: getDistance(patientHomeCoords, [h.lat, h.lng]) }))
+                .sort((a, b) => a.distance - b.distance);
+        };
+
+        // NAYA: Simplified Auto-Dispatch SOS
+        const handleSOS = () => {
+            if (sosInProgress || ambulanceState.called) {
+                addNotification('info', 'SOS Already Active', 'An ambulance is already on its way.');
+                return;
+            }
+            if (!isLocationReady) {
+                addNotification('error', 'Location Not Ready', 'Cannot send SOS. Please check your location settings.');
+                return;
+            }
+
+            sosInProgress = true;
+            sosButton.disabled = true;
+            sosButton.textContent = 'DISPATCHING...';
+            sosStatus.className = 'text-yellow-400 mt-2 text-sm';
+            
+            const nearbyHospitals = getNearbyHospitals();
+            const nearestHospital = nearbyHospitals[0];
+
+            if (!nearestHospital) {
+                sosStatus.textContent = 'No hospitals found. Please call 108.';
+                sosStatus.className = 'text-red-500 mt-2 text-sm font-bold';
+                sosInProgress = false;
+                sosButton.disabled = false;
+                sosButton.textContent = 'SEND SOS (AUTO-DISPATCH)';
+                addNotification('error', 'SOS Failed', 'No hospitals are configured. Please call emergency services directly.');
+                return;
+            }
+
+            const message = `SOS sent! Auto-dispatching ambulance from Nearest Hospital: ${nearestHospital.name}.`;
+            sosStatus.textContent = message;
+            addNotification('alert', 'SOS Sent', message);
+
+            // Automatically call ambulance after 2 seconds
+            setTimeout(() => {
+                callAmbulance(nearestHospital.id);
+            }, 2000);
+        };
+
+        // === NOTIFICATIONS & ALERTS ===
+
+        const addNotification = (type, title, message) => {
+            const newNotification = { id: Date.now(), type, title, message, time: new Date(), read: false };
+            notifications.unshift(newNotification);
+            if (currentView !== 'alerts') {
+                unreadAlertCount++;
+                updateAlertBadge();
+            }
+            renderAlerts();
+        };
+        
+        const renderAlerts = () => {
+            if (!alertList) return;
+            alertList.innerHTML = '';
+            if (notifications.length === 0) {
+                alertList.innerHTML = `<p class="text-gray-400 text-center">No notifications yet.</p>`;
+                return;
+            }
+
+            notifications.forEach(n => {
+                const isRead = n.read;
+                const timeAgo = formatTimeAgo(n.time);
+
+                let iconSvg, iconBgColor, iconColor;
+                switch (n.type) {
+                    case 'alert':
+                        iconSvg = `<svg class="h-6 w-6" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>`;
+                        iconBgColor = 'bg-red-900/50'; iconColor = 'text-red-300'; break;
+                    case 'ambulance':
+                        iconSvg = `<svg class="h-6 w-6" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M10.211 1.098c.512-.326 1.07-.326 1.582 0l7.305 4.644a1 1 0 01.434 1.137l-2.012 5.03a.5.5 0 01-.482.35H2.96a.5.5 0 01-.482-.35L.466 6.879a1 1 0 01.434-1.137L8.206 1.098z" /><path fill-rule="evenodd" d="M1.206 8.35h17.588a.5.5 0 01.482.35l2.012 5.03a1 1 0 01-.434 1.137l-7.305 4.644c-.512.326-1.07.326-1.582 0L2.158 14.86c-.512-.326-.74-.94-.434-1.137l2.012-5.03a.5.5 0 01.482-.35zM5 12a1 1 0 100-2 1 1 0 000 2zm10 0a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd" /></svg>`;
+                        iconBgColor = 'bg-blue-900/50'; iconColor = 'text-blue-300'; break; // Keep blue for contrast
+                    default: // 'info'
+                        iconSvg = `<svg class="h-6 w-6" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>`;
+                        iconBgColor = 'bg-gray-700/50'; iconColor = 'text-gray-300';
+                }
+
+                alertList.innerHTML += `
+                    <div class="flex items-start space-x-4 p-4 ${isRead ? 'bg-gray-800/50' : 'bg-gray-800'} rounded-xl shadow">
+                        <div class="flex-shrink-0">
+                            <span class="flex h-12 w-12 items-center justify-center rounded-full ${iconBgColor} ${iconColor}">${iconSvg}</span>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <p class="text-sm font-semibold ${isRead ? 'text-gray-300' : 'text-white'}">${n.title}</p>
+                            <p class="text-sm ${isRead ? 'text-gray-400' : 'text-gray-300'}">${n.message}</p>
+                            <p class="text-xs ${isRead ? 'text-gray-600' : 'text-gray-500'} mt-1">${timeAgo}</p>
+                        </div>
+                        ${!isRead ? '<div class="flex-shrink-0 self-center"><span class="h-2.5 w-2.5 bg-green-500 rounded-full"></span></div>' : ''} <!-- NAYA: Green -->
+                    </div>
+                `;
+            });
+        };
+
+        const updateAlertBadge = () => {
+            if (!alertCountBadge) return;
+            if (unreadAlertCount > 0) {
+                alertCountBadge.textContent = unreadAlertCount;
+                alertCountBadge.classList.remove('hidden');
+            } else {
+                alertCountBadge.classList.add('hidden');
+            }
+        };
+
+        const clearAlerts = () => {
+            notifications = [];
+            unreadAlertCount = 0;
+            updateAlertBadge();
+            renderAlerts();
+        };
+
+        const markAlertsAsRead = () => {
+            unreadAlertCount = 0;
+            notifications.forEach(n => n.read = true);
+            updateAlertBadge();
+            renderAlerts();
+        };
+        
+        const formatTimeAgo = (date) => {
+            const seconds = Math.floor((new Date() - date) / 1000);
+            if (seconds < 5) return "Just now";
+            let interval = seconds / 31536000;
+            if (interval > 1) return Math.floor(interval) + " years ago";
+            interval = seconds / 2592000;
+            if (interval > 1) return Math.floor(interval) + " months ago";
+            interval = seconds / 86400;
+            if (interval > 1) return Math.floor(interval) + " days ago";
+            interval = seconds / 3600;
+            if (interval > 1) return Math.floor(interval) + " hours ago";
+            interval = seconds / 60;
+            if (interval > 1) return Math.floor(interval) + " mins ago";
+            return Math.floor(seconds) + " secs ago";
+        };
+
+        // === TAB NAVIGATION ===
+
+        const showTab = (tabId, data = null) => {
+            currentView = tabId;
+
+            tabButtons.forEach(button => {
+                button.classList.toggle('tab-active', button.dataset.tab === tabId);
+                if (button.dataset.tab !== tabId) {
+                    button.classList.add('border-transparent', 'text-gray-400', 'hover:text-gray-200');
+                }
+            });
+
+            tabPanes.forEach(pane => {
+                pane.classList.toggle('hidden', pane.id !== `${tabId}-tab`);
+            });
+
+            if (tabId === 'hospitals') { // GUPTA: Change logic
+                if (!hospitalMap) {
+                    initHospitalMap();
+                } else {
+                    hospitalMap.invalidateSize(); // GUPTA: Invalidate size on tab show
+                }
+            }
+            if (tabId === 'ambulance') { // GUPTA: Change logic
+                if (!ambulanceMap) {
+                    initAmbulanceMap();
+                    startAmbulanceSimulation();
+                } else {
+                    ambulanceMap.invalidateSize(); // GUPTA: Invalidate size on tab show
+                }
+            }
+            if (tabId === 'alerts') markAlertsAsRead();
+            if (tabId === 'report') renderReport();
+            if (tabId === 'doctors' && !doctorList.innerHTML) renderDoctorList();
+            if (tabId === 'appointment') renderAppointmentForm(data); // `data` is doctorName
+        };
+
+        // === SIMULATION & MOCK DATA ===
+
+        const simulateVitals = () => {
+            if (sleepToggle.checked || !heartRateEl) return;
+
+            let hr, statusClass, statusText, glucose;
+            let spo2 = "98%";
+            simulationCounter++;
+
+            switch (activePatient.diagnosis) {
+                case 'Arrhythmia':
+                    hr = arrhythmiaCycle[simulationCounter % arrhythmiaCycle.length];
+                    statusText = 'Irregular';
+                    statusClass = 'text-yellow-400';
+                    spo2 = "97%";
+                    glucose = "--";
+                    break;
+                case 'Coronary Artery Disease':
+                    hr = 95 + (simulationCounter % 8);
+                    statusText = 'High - Check Patient';
+                    statusClass = 'text-yellow-400';
+                    glucose = "--";
+                    break;
+                case 'Type 2 Diabetes':
+                    hr = 85 + (simulationCounter % 6);
+                    statusText = 'Slightly High';
+                    statusClass = 'text-green-400';
+                    glucose = bleDeviceStates.glucose.connected ? (135 + (simulationCounter % 10)) + ' mg/dL' : '--';
+                    break;
+                default:
+                    hr = 80 + (simulationCounter % 5);
+                    statusText = 'Normal';
+                    statusClass = 'text-green-400';
+                    glucose = "--";
+            }
+
+            heartRateEl.innerHTML = `${hr} <span class="text-lg font-normal text-gray-400">BPM</span>`;
+            heartStatusEl.textContent = statusText;
+            heartStatusEl.className = `mt-2 ${statusClass}`;
+            spo2El.textContent = spo2;
+            glucoseEl.textContent = glucose;
+            bpEl.textContent = "120/80";
+            tempEl.textContent = "98.6°F";
+        };
+
+        const renderSleepMode = (isSleeping) => {
+            const statusText = isSleeping ? 'Sleeping' : 'Awake';
+            const hrCard = heartRateEl.closest('.dashboard-card');
+            
+            if (isSleeping) {
+                if(hrCard) hrCard.classList.add('opacity-50');
+                heartRateEl.innerHTML = `-- <span class="text-lg font-normal text-gray-400">BPM</span>`;
+                heartStatusEl.textContent = statusText;
+                heartStatusEl.className = 'text-gray-400 mt-2';
+                glucoseEl.textContent = "--";
+            } else {
+                if(hrCard) hrCard.classList.remove('opacity-50');
+                simulateVitals();
+            }
+        };
+
+        // === BLUETOOTH (Web BLE API) ===
+        
+        const connectBLE = async (deviceType, button) => {
+            if (!navigator.bluetooth) {
+                handleBLEError(new Error("Web Bluetooth is not supported on this browser."), button);
+                return;
+            }
+        };
+
+        const handleBLEError = (error, button) => {
+            console.error('BLE Error:', error);
+            if(button) {
+                button.textContent = 'Connect';
+                button.disabled = false;
+            }
+            updateBLEStatusUI();
+            
+            if (error.name === 'SecurityError') {
+                addNotification('error', 'Bluetooth Error', 'Bluetooth feature is not allowed in this environment.');
+                const bleButtonsDiv = document.getElementById('ble-buttons');
+                const blePermissionStatus = document.getElementById('ble-permission-status');
+                if (bleButtonsDiv) bleButtonsDiv.classList.add('hidden');
+                if (blePermissionStatus) blePermissionStatus.classList.remove('hidden');
+            } else if (error.name !== 'NotFoundError') { // Ignore "No device selected"
+                addNotification('error', 'Bluetooth Error', `Connection failed: ${error.message}`);
+            }
+        };
+
+        const updateBLEStatusUI = () => {
+            // This function remains but the elements it updates are removed
+            // It will gracefully fail without errors
+        };
+
+        // NAYA: Re-binds listeners for dynamically added doctor buttons
+        const bindDoctorApptButtons = () => {
+             doctorApptBtns = document.querySelectorAll('.doctor-appt-btn');
+             if (doctorApptBtns && doctorApptBtns.length) {
+                doctorApptBtns.forEach(button => {
+                    // Remove old listener to prevent duplicates, just in case
+                    button.replaceWith(button.cloneNode(true));
+                    button = Array.from(document.querySelectorAll('.doctor-appt-btn')).find(b => b.dataset.doctor === button.dataset.doctor);
+                    
+                    if(button) {
+                        button.addEventListener('click', () => {
+                            showTab('appointment', button.dataset.doctor);
+                        });
+                    }
+                });
+            }
+        }
+
+
+        // === EVENT LISTENERS ===
+        
+        document.addEventListener('DOMContentLoaded', () => {
+
+            // Assign all selectors
+            tabButtons = document.querySelectorAll('.tab-button');
+            tabPanes = document.querySelectorAll('.tab-pane');
+            sosButton = document.getElementById('sos-button');
+            sosStatus = document.getElementById('sos-status');
+            hospitalMapContainer = document.getElementById('hospital-map-container');
+            ambulanceMapContainer = document.getElementById('ambulance-map-container');
+            ambulanceStatusDiv = document.getElementById('ambulance-status');
+            alertList = document.getElementById('alert-list');
+            alertCountBadge = document.getElementById('alert-count-badge');
+            clearAlertsBtn = document.getElementById('clear-alerts');
+            refreshLocationBtn = document.getElementById('refresh-location-btn');
+            
+            // BLE Elements are removed
+            
+            sleepToggle = document.getElementById('sleep-toggle');
+            patientSelect = document.getElementById('patient-select');
+            reportContent = document.getElementById('report-content');
+            
+            heartRateEl = document.getElementById('heart-rate');
+            heartStatusEl = document.getElementById('heart-status');
+            bpEl = document.getElementById('bp');
+            spo2El = document.getElementById('spo2');
+            glucoseEl = document.getElementById('glucose');
+            tempEl = document.getElementById('temp');
+            
+            doctorList = document.getElementById('doctor-list');
+            apptDoctorSelect = document.getElementById('appt-doctor');
+            
+            // Tab switching
+            if (tabButtons && tabButtons.length) {
+                tabButtons.forEach(button => {
+                    button.addEventListener('click', () => showTab(button.dataset.tab)); 
+                });
+            }
+
+            if (sosButton) sosButton.addEventListener('click', handleSOS);
+            if (clearAlertsBtn) clearAlertsBtn.addEventListener('click', clearAlerts);
+            if (refreshLocationBtn) refreshLocationBtn.addEventListener('click', () => getPatientLocation(true));
+
+            // BLE Listeners are removed
+            
+            if (sleepToggle) {
+                sleepToggle.addEventListener('change', (e) => {
+                    const isSleeping = e.target.checked;
+                    renderSleepMode(isSleeping);
+                    const state = isSleeping ? 'enabled' : 'disabled';
+                    addNotification('info', 'Sleep Mode', `Patient sleep mode has been ${state}.`);
+                });
+            }
+
+            if (patientSelect) {
+                patientSelect.addEventListener('change', (e) => {
+                    changePatient(e.target.value);
+                });
+            }
+
+            // Bind doctor card buttons
+            bindDoctorApptButtons(); // Already bound by renderDoctorList, but check here
+
+            // NAYA: Updated Appointment Form listener with conflict logic
+            const apptForm = document.getElementById('appointment-form');
+            if (apptForm) {
+                apptForm.addEventListener('submit', (e) => {
+                    e.preventDefault();
+                    const doctorInput = document.getElementById('appt-doctor');
+                    const dateInput = document.getElementById('appt-date');
+                    
+                    if (!doctorInput.value || !dateInput.value) {
+                        addNotification('error', 'Form Incomplete', 'Please select a doctor and a date.');
+                        return;
+                    }
+
+                    const doctor = doctorInput.value;
+                    const newApptTime = new Date(dateInput.value);
+
+                    // Check for conflict
+                    const conflict = bookedAppointments.find(appt => {
+                        if (appt.doctor !== doctor) return false;
+                        // Check if new time is within 30 minutes (before or after)
+                        const timeDiff = Math.abs(newApptTime.getTime() - appt.time.getTime());
+                        const diffInMinutes = timeDiff / (1000 * 60);
+                        return diffInMinutes < 30;
+                    });
+
+                    if (conflict) {
+                        // NAYA: Appointment Failed Notification
+                        addNotification('error', 'Appointment Failed', `Dr. ${doctor} is unavailable within 30 minutes of that time. Please pick another slot.`);
+                        showTab('alerts');
+                    } else {
+                        // NAYA: Process successfully with delay
+                        addNotification('info', 'Appointment Processing', `Submitting your request for ${doctor}...`);
+                        showTab('alerts');
+                        
+                        setTimeout(() => {
+                            // Add to booked list
+                            bookedAppointments.push({ doctor: doctor, time: newApptTime });
+                            
+                            // Format date for notification
+                            const formattedDate = newApptTime.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+                            
+                            // NAYA: Appointment Successful Notification
+                            addNotification('info', 'Appointment Successful!', `Confirmed with ${doctor} for ${formattedDate}.`);
+                            
+                            if (currentView === 'alerts') {
+                                markAlertsAsRead();
+                                renderAlerts();
+                            }
+                        }, 2500); // 2.5 second delay
+                        
+                        e.target.reset();
+                        renderAppointmentForm();
+                    }
+                });
+            }
+
+            // === INITIAL LOAD ===
+            populatePatientDropdown();
+            getPatientLocation(false); // This will trigger initializeMaps when ready
+            showTab('home'); // NAYA: Start on home
+            renderAlerts();
+            updateAlertBadge();
+            // updateBLEStatusUI(); // No longer needed
+            
+            // Start simulation
+            setInterval(simulateVitals, 2000);
+            
+            // Initial render of dynamic tabs
+            renderDoctorList();
+            renderAppointmentForm();
+        });
+
+    </script>
+
+</body>
+</html>
